@@ -58,7 +58,7 @@ In a DSD project the mixer runs at DXD, so the DXD notes in this file apply. Mer
 
 ## What is known and what is inferred
 
-No schematic or service manual for the hardware is public, and no source identifies its converter chip. The maker's own 1998 advertisement calls it only a "proprietary D/A conversion system". So this is not a trace of the real circuit board.
+No public schematic or service manual for the hardware was found (December 2026), nor any source that identifies its converter chip. The maker's own 1998 advertisement calls it only a "proprietary D/A conversion system". So this is not a trace of the real circuit board.
 
 - **Published by the maker:** distortion, dynamic range, crosstalk, output impedance, output level range, jitter and clock-recovery behaviour. The model is held to these.
 - **Printed on the front panel:** the output level settings. The model sits at +18 dBu.
