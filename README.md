@@ -2,7 +2,7 @@
 
 ![The plugin's window](Docs/plugin-window.png)
 
-**DA-2 Mastering DAC 1.1.0**, a VST3, Audio Unit and standalone plugin for Windows, macOS and Linux.
+**DA-2 Mastering DAC 1.1.1**, a VST3, Audio Unit and standalone plugin for Windows, macOS and Linux.
 
 A plugin that puts your mix through a model of a classic late-1990s two-channel mastering converter. Insert it last on the master and listen. The only control is a switch for the [input word](#input-word).
 
@@ -232,4 +232,4 @@ With Visual Studio or Xcode, the program is in `build/Release` instead.
 - **JUCE:** JUCE 8 is available under the [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.en.html) or a [commercial JUCE licence](https://juce.com/legal/juce-8-licence/). The ready-made Windows plugin uses JUCE 7, which has [its own terms](https://github.com/juce-framework/JUCE/blob/7.0.12/LICENSE.md).
 - **Fonts:** the panel lettering uses Nimbus Sans and Barlow Condensed. Their licences are in [Faceplate/fonts](Faceplate/fonts).
 
-The panel keeps the hardware's model name and layout but not the maker's name or logo. Those names belong to their owner and are used here only to identify the hardware being modelled.
+The panel keeps the hardware's model name and layout, but the centre is left blank and the maker's name and logo are not used. Those names belong to their owner and are used here only to identify the hardware being modelled.

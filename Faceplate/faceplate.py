@@ -194,7 +194,6 @@ def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     paint = material("paint", (0.108, 0.140, 0.172), 0.55, bump=(2.6, 0.05, 0.10))
     white = material("white ink", (0.95, 0.96, 0.97), 0.6)
-    silver = material("silver ink", (0.55, 0.61, 0.64), 0.6)
     red = material("red ink", (0.72, 0.06, 0.03), 0.6)
     black = material("black plastic", (0.007, 0.007, 0.008), 0.5, bump=(3.5, 0.02, 0.1), specular=0.22)
     cap = material("key cap", (0.009, 0.009, 0.010), 0.42, specular=0.25)
@@ -268,19 +267,6 @@ def build():
     text("Rate", 155.2, 4.3, 2.0, 6.1, white)
     for label, y, width in zip(("48kHz", "44.1kHz", "32kHz", "x2", "Master"), RATE_Y, (8.1, 10.5, 8.1, 3.0, 9.3)):
         text(label, 159.0, y + 0.1, 2.0, width, white, align="r")
-
-    # Centre emblem: original artwork in the footprint of the maker's mark. Samples become a wave.
-    text("Reference", 256.1, 32.0, 19.0, 85.6, silver, "NimbusSans-Regular.otf", shear=0.42, weight=0.12)
-    x0, x1, mid, amp = 216.5, 299.0, 11.3, 8.2
-    wave = lambda x: mid - amp * math.sin(2 * math.pi * (x - x0) / (x1 - x0) * 1.5)
-    steps, count, joint = [], 14, 0.55
-    for i in range(int(count * joint)):
-        a, b = x0 + (x1 - x0) * i / count, x0 + (x1 - x0) * (i + 1) / count
-        steps += [(a, wave(a)), (b, wave(a))]
-    end = steps[-1][0]
-    steps.append((end, wave(end)))
-    steps += [(end + (x1 - end) * i / 60, wave(end + (x1 - end) * i / 60)) for i in range(1, 61)]
-    stroke("samples to wave", steps, 0.75, silver)
 
     # Model name
     text("Dream", 332.4, 9.5, 6.4, 27.7, white, "NimbusSans-BoldItalic.otf", align="l", shear=0.12)
