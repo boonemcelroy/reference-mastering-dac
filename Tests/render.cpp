@@ -1,5 +1,6 @@
 // Command-line harness.
-//   render process <rate> <in.f64> <out.f64>   interleaved stereo doubles through the converter
+//   render process <rate> <in.f64> <out.f64> [24]   interleaved stereo doubles through the converter,
+//                                              at full resolution or with the 24-bit dithered input
 //   render circuit <rate> <in.f64> <out.f64>   one leg voltage through the nominal analogue stage
 //   render ac                                  small-signal response and impedances of the nominal stage
 //   render parts                               the bill of materials, tab separated
@@ -33,12 +34,13 @@ static void save (const char* path, const std::vector<double>& d)
 int main (int argc, char** argv)
 {
     const std::string mode = argc > 1 ? argv[1] : "";
-    if (mode == "process" && argc == 5)
+    if (mode == "process" && (argc == 5 || argc == 6))
     {
         auto d = load (argv[3]);
         Converter converter;
         const double rate = std::atof (argv[2]);
         converter.prepare (rate);
+        if (argc == 6) converter.setInputWord (InputWord::Dithered24);
         const auto start = std::chrono::steady_clock::now();
         for (size_t i = 0; i + 1 < d.size(); i += 2) converter.process (d[i], d[i + 1]);
         const double took = std::chrono::duration<double> (std::chrono::steady_clock::now() - start).count();

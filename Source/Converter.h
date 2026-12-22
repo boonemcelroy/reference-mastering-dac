@@ -1,4 +1,4 @@
-// The complete converter: 24-bit input, digital filter, clock, converter core, analogue stage.
+// The complete converter: digital input, digital filter, clock, converter core, analogue stage.
 #pragma once
 
 #include "CircuitSolver.h"
@@ -7,6 +7,13 @@
 
 namespace da2
 {
+// What reaches the converter. Everything after the input runs in 64-bit floating point either way.
+enum class InputWord
+{
+    Full,                       // the host's samples exactly as they arrive, 32-bit or 64-bit float
+    Dithered24                  // a 24-bit digital cable, as on the hardware, with the dither it needs
+};
+
 class Converter
 {
 public:
@@ -32,7 +39,9 @@ public:
                                  * std::sqrt (0.5 * rate / 19980.0);
             // The 24-bit word and its dither contribute their own share before the converter
             const double word = std::ldexp (1.0, -23) * 0.5 * std::sqrt (0.5 * rate / (0.5 * sampleRate));
-            ch.noise = std::sqrt (std::max (analogue * analogue, total * total - word * word));
+            // Total noise meets the published figure with either input word
+            ch.noise[(int) InputWord::Full] = std::sqrt (std::max (analogue * analogue, total * total));
+            ch.noise[(int) InputWord::Dithered24] = std::sqrt (std::max (analogue * analogue, total * total - word * word));
         }
 
         second = 2.0 * std::pow (10.0, spec.secondDb / 20.0);
@@ -60,6 +69,9 @@ public:
         random = 0x9E3779B97F4A7C15ull;
     }
 
+    // Latency and level are the same for both, so this can change while audio is running
+    void setInputWord (InputWord w) noexcept { inputWord = w; }
+
     int latencySamples() const { return latency; }
     double fullScaleVoltage (int c) const { return fullScaleVolts[c]; }
     const CircuitSolver& circuit (int c) const { return channels[c].circuit; }
@@ -72,7 +84,7 @@ public:
         const int n = 1 << stages;
         for (int c = 0; c < 2; ++c)
         {
-            buf[c][0] = quantise (in[c]);
+            buf[c][0] = receive (in[c]);
             // Interpolate in order, so that each filter sees its samples in time sequence
             for (int s = 0; s < stages; ++s)
             {
@@ -100,7 +112,7 @@ public:
             ++padIndex;
             for (int c = 0; c < 2; ++c)
                 buf[c][i] = channels[c].warp.process (channels[c].circuit.process (leg[c], -leg[c], leg[1 - c])) / fullScaleVolts[c]
-                            + channels[c].noise * gaussian();
+                            + channels[c].noise[(int) inputWord] * gaussian();
         }
 
         for (int c = 0; c < 2; ++c)
@@ -119,7 +131,8 @@ private:
         WarpCorrection warp;
         HalfBand up[3], down[3];
         std::array<double, 8> pad {};
-        double z1 = 0.0, z2 = 0.0, noise = 0.0;
+        double z1 = 0.0, z2 = 0.0;
+        double noise[2] { 0.0, 0.0 };                          // one level for each InputWord
     };
 
     int designFilters()
@@ -155,16 +168,18 @@ private:
         return (sum - 262140.0) * (1.0 / 53509.9);              // sqrt (8 / 12) * 65536
     }
 
-    // The digital input carries 24 bits and cannot exceed full scale
-    double quantise (double x) noexcept
+    // A digital input cannot exceed full scale, whatever its word length
+    double receive (double x) noexcept
     {
-        const std::uint64_t r = next();
+        const std::uint64_t r = next();                        // drawn in both modes, so the noise that follows is identical
+        if (inputWord == InputWord::Full) return std::min (1.0, std::max (-1.0, x));
         const double dither = ((double) (r >> 40) - (double) ((r >> 16) & 0xffffff)) * (1.0 / 16777216.0);
         const double word = std::floor (x * 8388608.0 + dither + 0.5);
         return std::min (8388607.0, std::max (-8388608.0, word)) * (1.0 / 8388608.0);
     }
 
     Channel channels[2];
+    InputWord inputWord = InputWord::Full;
     double fullScaleVolts[2] { 1.0, 1.0 };
     double scratch[8] {};
     double second = 0.0, third = 0.0, clock = 0.0, clockPole = 0.0, clockDrive = 0.0, slopeScale = 0.0;

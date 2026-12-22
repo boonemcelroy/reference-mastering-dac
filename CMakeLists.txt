@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
-project(DA2Mastering VERSION 1.0.1 LANGUAGES C CXX)
+project(DA2Mastering VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,7 +51,8 @@ juce_add_plugin(DA2Mastering
 juce_add_binary_data(DA2Assets NAMESPACE Assets SOURCES
     Assets/faceplate_off.png
     Assets/faceplate_on.png
-    Assets/layout.json)
+    Assets/layout.json
+    Faceplate/fonts/BarlowCondensed-Medium.ttf)
 
 target_sources(DA2Mastering PRIVATE Source/Plugin.cpp Source/Editor.cpp)
 target_compile_definitions(DA2Mastering PUBLIC

@@ -18,15 +18,15 @@ TMP = tempfile.mkdtemp()
 DB = lambda x: 20 * np.log10(np.maximum(np.abs(x), 1e-30))
 
 
-def run(mode, rate, x, tag):
+def run(mode, rate, x, tag, word=()):
     a, b = f"{TMP}/{tag}.in", f"{TMP}/{tag}.out"
     np.asarray(x, dtype=np.float64).tofile(a)
-    info = subprocess.run([RENDER, mode, str(rate), a, b], check=True, capture_output=True, text=True).stdout
+    info = subprocess.run([RENDER, mode, str(rate), a, b, *word], check=True, capture_output=True, text=True).stdout
     return np.fromfile(b), info
 
 
-def stereo(rate, left, right, tag):
-    y, info = run("process", rate, np.column_stack([left, right]).ravel(), tag)
+def stereo(rate, left, right, tag, word=()):
+    y, info = run("process", rate, np.column_stack([left, right]).ravel(), tag, word)
     f = info.split()
     return y.reshape(-1, 2), int(f[1]), float(f[3])
 
@@ -51,15 +51,15 @@ def tone_power(y, rate, hz):
     return p[abs(f - hz) <= 14 * rate / len(y)].sum()
 
 
-def distortion(rate, hz=1000.0, level=0.0, seconds=6):
+def distortion(rate, hz=1000.0, level=0.0, seconds=6, word=()):
     n = int(rate * seconds)
     t = np.arange(n) / rate
     x = 10 ** (level / 20) * np.sin(2 * np.pi * hz * t)
-    y, _, cpu = stereo(rate, x, x, f"thd{rate}{hz}{level}")
+    y, _, cpu = stereo(rate, x, x, f"thd{rate}{hz}{level}{word}", word)
     y = y[rate:, 0]
     f, p = spectrum(y, rate)
     harm = {k: 10 * np.log10(tone_power(y, rate, k * hz)) for k in (2, 3, 4, 5) if k * hz < min(20000, rate / 2)}
-    return dict(rate=rate, hz=hz, level=level, cpu=cpu, gain=10 * np.log10(tone_power(y, rate, hz)) - level,
+    return dict(word="24-bit dithered" if word else "full", rate=rate, hz=hz, level=level, cpu=cpu, gain=10 * np.log10(tone_power(y, rate, hz)) - level,
                 thdn=10 * np.log10(residual(y, rate, [hz])), harmonics=harm)
 
 
@@ -134,8 +134,8 @@ def spice_ac_and_transient():
 def main():
     R = {}
     with cf.ThreadPoolExecutor(4) as pool:
-        jobs = {("thd", r, h, l): pool.submit(distortion, r, h, l)
-                for r, h, l in [(48000, 997.0, 0.0), (44100, 997.0, 0.0), (96000, 997.0, 0.0), (192000, 997.0, 0.0), (352800, 997.0, 0.0),
+        jobs = {("thd", r, h, l, w): pool.submit(distortion, r, h, l, 6, w)
+                for w in ((), ("24",)) for r, h, l in [(48000, 997.0, 0.0), (44100, 997.0, 0.0), (96000, 997.0, 0.0), (192000, 997.0, 0.0), (352800, 997.0, 0.0),
                                 (48000, 997.0, -1.0), (48000, 997.0, -20.0), (48000, 997.0, -60.0), (48000, 6007.0, 0.0)]}
         resp = {r: pool.submit(response, r) for r in (44100, 48000, 96000, 192000, 352800)}
         spice = pool.submit(spice_ac_and_transient)
@@ -172,11 +172,12 @@ def main():
     # Low-level linearity: averaged coherently against the known tone
     long = np.arange(rate * 40) / rate
     ref = np.exp(-2j * np.pi * 997 * long)
-    for level in (-120.0, -144.0):
-        y, lat, _ = stereo(rate, 10 ** (level / 20) * np.sin(2 * np.pi * 997 * long), 0 * long, f"lin{level}")
-        q, _, _ = stereo(rate, 0 * long, 0 * long, "linq")
-        d = (y - q)[rate:, 0]
-        R[f"linearity_{int(level)}"] = float(DB(2 * np.mean(d * ref[rate:])) - level)
+    for name, word in (("full", ()), ("24", ("24",))):
+        q, _, _ = stereo(rate, 0 * long, 0 * long, "linq" + name, word)
+        for level in (-120.0, -144.0, -180.0):
+            y, lat, _ = stereo(rate, 10 ** (level / 20) * np.sin(2 * np.pi * 997 * long), 0 * long, f"lin{name}{level}", word)
+            d = (y - q)[rate:, 0]
+            R[f"linearity_{name}_{int(level)}"] = float(DB(2 * np.mean(d * ref[rate:])) - level)
     # Idle noise
     q, _, _ = stereo(rate, 0 * t, 0 * t, "idle")
     R["idle_noise"] = float(10 * np.log10(residual(q[rate:, 0], rate, [])))

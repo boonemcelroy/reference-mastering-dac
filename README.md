@@ -1,10 +1,10 @@
 # Reference Mastering DAC
 
-![The plugin's front panel](Docs/faceplate.png)
+![The plugin's window](Docs/plugin-window.png)
 
-**DA-2 Mastering DAC 1.0.1**, a VST3, Audio Unit and standalone plugin for Windows, macOS and Linux.
+**DA-2 Mastering DAC 1.1.0**, a VST3, Audio Unit and standalone plugin for Windows, macOS and Linux.
 
-A plugin that puts your mix through a model of a classic late-1990s two-channel mastering converter. There is nothing to adjust: insert it last on the master and listen.
+A plugin that puts your mix through a model of a classic late-1990s two-channel mastering converter. Insert it last on the master and listen. The only control is a switch for the [input word](#input-word).
 
 This is an independent project. It is not made, endorsed or supported by the maker of the hardware.
 
@@ -13,6 +13,7 @@ This is an independent project. It is not made, endorsed or supported by the mak
 - [Download](#download)
 - [Install](#install)
 - [What is known and what is inferred](#what-is-known-and-what-is-inferred)
+- [Input word](#input-word)
 - [Signal path](#signal-path)
 - [Measured against the published figures](#measured-against-the-published-figures)
 - [What it does not do](#what-it-does-not-do)
@@ -66,9 +67,26 @@ No public schematic or service manual for the hardware was found (December 2026)
 
 If you have a service manual, a board photo or an analyser sweep of a real unit, the values are all in [Components.h](Source/Components.h), and the response, noise, distortion and impedance follow from them.
 
+## Input word
+
+The switch under the panel sets what reaches the converter. The hardware has no such switch.
+
+| Setting | What it does |
+|---|---|
+| **Full resolution** (default) | Your session's 32-bit or 64-bit floating-point samples go in exactly as they are. Nothing is rounded to a shorter word. |
+| **24-bit dithered** | The mix is reduced to 24 bits with TPDF dither, the word length the hardware's digital inputs carry. |
+
+All processing after the input runs in 64-bit floating point in both settings, and the result goes back in the host's own 32-bit or 64-bit float format. Both settings clip at 0 dBFS, as a digital input does, and have the same level, latency and total noise.
+
+Dither was chosen over plain truncation because the maker publishes linearity within 3 dB at -144 dBFS. That is below the last bit of a 24-bit word, where an undithered word cannot carry a tone faithfully.
+
+Expect no audible difference. The 24-bit word adds noise about 30 dB below the converter's own, which is set by the published dynamic range.
+
+The setting is saved with your session and can be automated. Sessions saved with version 1.0 open at full resolution.
+
 ## Signal path
 
-1. **24-bit input.** The mix is dithered to 24 bits and stops at 0 dBFS, as a digital cable does. Peaks over 0 dBFS clip.
+1. **Digital input.** Full resolution, or 24 bits with dither, as set by the switch. Peaks over 0 dBFS clip.
 2. **Digital filter.** Linear phase, 8 times oversampled at 44.1 and 48 kHz.
 3. **Clock.** 18 ps RMS of jitter shaped by an 80 Hz clock-recovery loop, shared by both channels.
 4. **Converter core.** Static nonlinearity and noise at the level of the published limits. No specific chip is simulated.
@@ -84,10 +102,12 @@ The result returns to your session at unity gain with latency reported to the ho
 | Dynamic range, unweighted | above 111 dB | 111.6 dB |
 | Intermodulation, 19 + 20 kHz | below -90 dB | -116 dB |
 | Crosstalk at 20 kHz | below -100 dB | -110 dB |
-| Linearity at -144 dBFS | within 3 dB | 0.01 dB |
+| Linearity at -144 dBFS | within 3 dB | within 0.01 dB |
 | Output impedance, differential | 47 Ω | 46.8 Ω |
 | Output impedance, single-ended | 24 Ω | 23.4 Ω |
 | Level at 20 kHz relative to 1 kHz | not published | -0.07 dB |
+
+Distortion, dynamic range and linearity were measured at both input word settings and agree to the precision shown. The other rows were measured at full resolution. At full resolution a tone at -180 dBFS, far below the last bit of a 24-bit word, passes with its level intact to within 0.001 dB.
 
 Dynamic range is measured with a -60 dBFS tone. The analogue stage was also built in ngspice from the same parts list: the frequency responses agree to 1e-11, and a full-level 10 kHz sine agrees to 0.06% RMS.
 
@@ -97,7 +117,7 @@ How to read the table: distortion, noise, crosstalk, impedance and jitter were t
 
 ## What it does not do
 
-- The hardware's extended-range decoding of specially encoded 16-bit masters, its mute, polarity and input switches, and de-emphasis are not included, because there are no controls.
+- The hardware's extended-range decoding of specially encoded 16-bit masters, its mute, polarity and input switches, and de-emphasis are not included, because the panel is a picture and its buttons do nothing.
 - Sample rates above 96 kHz, DXD included, are accepted, but the hardware never ran at them. At DXD there is no digital filter in the path and the ultrasonic roll-off comes from the inferred analogue filter.
 - The effect is very small by design. The hardware was built to be transparent, and so is this.
 
@@ -131,7 +151,7 @@ python3 Tests/measure.py build/render results
 
 With Visual Studio or Xcode, the program is in `build/Release` instead.
 
-**Host test.** The `hosttest` target loads the built VST3 as a DAW would, runs audio through it at 44.1 to 384 kHz and saves a picture of its window: `hosttest <plugin.vst3> <screenshot.png>`.
+**Host test.** The `hosttest` target loads the built VST3 as a DAW would, runs audio through it at 44.1 to 384 kHz, checks the input word switch and saves a picture of its window: `hosttest <plugin.vst3> <screenshot.png>`.
 
 **Front panel.** The panel is modelled and rendered in Blender. To render it again, see the top of [faceplate.py](Faceplate/faceplate.py).
 
@@ -141,14 +161,14 @@ With Visual Studio or Xcode, the program is in `build/Release` instead.
 |---|---|
 | `Source/Components.h` | Every resistor, capacitor and op-amp, with its value and whether it is documented or inferred |
 | `Source/CircuitSolver.h` | Solves the analogue circuit on each oversampled step |
-| `Source/Converter.h` | The complete converter: input, digital filter, clock, core and analogue stage |
+| `Source/Converter.h` | The complete converter: input word, digital filter, clock, core and analogue stage |
 | `Source/HalfBand.h` | Half-band filters used for oversampling |
 | `Source/WarpCorrection.h` | Corrects the ultrasonic response at DXD |
 | `Source/Plugin.*`, `Source/Editor.*` | The plugin itself and its window |
 | `Assets/` | Rendered front panel and lamp positions |
 | `Faceplate/` | Blender scene, render script and fonts |
 | `Tests/` | Bench tests and host test |
-| `Docs/` | Panel picture and the Windows-from-Linux toolchain file |
+| `Docs/` | Pictures and the Windows-from-Linux toolchain file |
 | `Downloads/` | Ready-made Windows and Linux plugins |
 | `build-mac.command` | Builds and installs on a Mac |
 

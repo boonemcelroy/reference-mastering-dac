@@ -5,6 +5,21 @@ PluginProcessor::PluginProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo())
                                        .withOutput ("Output", juce::AudioChannelSet::stereo()))
 {
+    addParameter (word24 = new juce::AudioParameterBool (juce::ParameterID { "word24", 1 }, "24-bit dithered input", false));
+}
+
+void PluginProcessor::getStateInformation (juce::MemoryBlock& data)
+{
+    juce::XmlElement state ("DA2");
+    state.setAttribute ("word24", word24->get());
+    copyXmlToBinary (state, data);
+}
+
+void PluginProcessor::setStateInformation (const void* data, int size)
+{
+    // Sessions saved with 1.0 hold nothing here and open at full resolution
+    const auto state = getXmlFromBinary (data, size);
+    *word24 = state != nullptr && state->hasTagName ("DA2") && state->getBoolAttribute ("word24", false);
 }
 
 bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layout) const
@@ -35,6 +50,8 @@ void PluginProcessor::run (juce::AudioBuffer<Sample>& buffer, bool bypassed)
     juce::ScopedNoDenormals noDenormals;
     const int channels = buffer.getNumChannels();
     if (channels == 0 || dry.empty()) return;
+
+    converter.setInputWord (word24->get() ? da2::InputWord::Dithered24 : da2::InputWord::Full);
 
     auto* left = buffer.getWritePointer (0);
     auto* right = channels > 1 ? buffer.getWritePointer (1) : left;

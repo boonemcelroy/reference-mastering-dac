@@ -1,5 +1,5 @@
 // Loads the built VST3 the way a DAW does, runs audio through it and photographs its window.
-//   hosttest <plugin.vst3> <screenshot.png>
+//   hosttest <plugin.vst3> <screenshot.png> [24]   the last word photographs the 24-bit setting
 #include <JuceHeader.h>
 #include <iostream>
 
@@ -55,7 +55,69 @@ int main (int argc, char** argv)
     int automatable = 0;
     for (auto* q : p->getParameters())
         if (q->isAutomatable()) { ++automatable; std::cout << "parameter: " << q->getName (50) << "\n"; }
-    check (automatable <= 1, "no user parameters beyond the host's own bypass");
+    juce::AudioProcessorParameter* word = nullptr;
+    for (auto* q : p->getParameters())
+        if (q->getName (50) == "24-bit dithered input") word = q;
+    check (word != nullptr && automatable <= 2, "the input word switch is the only parameter beyond the host's own bypass");
+    if (word == nullptr) return 1;
+    check (word->getValue() < 0.5f, "opens at full resolution");
+    check (p->supportsDoublePrecisionProcessing(), "accepts 64-bit samples");
+
+    // A tone far below the last bit of a 24-bit word, on top of identical plugin noise
+    auto faintTone = [&] (bool cut)
+    {
+        std::vector<double> run[2];
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            auto q = formats.createPluginInstance (*found[0], 48000.0, 512, error);
+            q->enableAllBuses();
+            for (auto* r : q->getParameters())
+                if (r->getName (50) == "24-bit dithered input") r->setValueNotifyingHost (cut ? 1.0f : 0.0f);
+            q->setProcessingPrecision (juce::AudioProcessor::doublePrecision);
+            q->prepareToPlay (48000.0, 512);
+            juce::AudioBuffer<double> d (2, 512);
+            juce::MidiBuffer none;
+            for (int n = 0; n < 96; ++n)
+            {
+                for (int i = 0; i < 512; ++i)
+                    for (int c = 0; c < 2; ++c)
+                        d.setSample (c, i, pass * 1.0e-9 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * (n * 512 + i) / 48000.0));
+                q->processBlock (d, none);
+                if (n >= 48) for (int i = 0; i < 512; ++i) run[pass].push_back (d.getSample (0, i));
+            }
+        }
+        double re = 0.0, im = 0.0, error2 = 0.0;
+        const auto count = run[0].size();
+        for (size_t i = 0; i < count; ++i)
+        {
+            const double a = juce::MathConstants<double>::twoPi * 1000.0 * (double) i / 48000.0;
+            const double v = run[1][i] - run[0][i];
+            re += v * std::cos (a) * 2.0 / (double) count;
+            im += v * std::sin (a) * 2.0 / (double) count;
+        }
+        for (size_t i = 0; i < count; ++i)
+        {
+            const double a = juce::MathConstants<double>::twoPi * 1000.0 * (double) i / 48000.0;
+            const double e = run[1][i] - run[0][i] - re * std::cos (a) - im * std::sin (a);
+            error2 += e * e / (double) count;
+        }
+        std::cout << "tone at -180 dBFS, 24-bit " << (cut ? "on" : "off") << ": level " << std::hypot (re, im) << " error " << std::sqrt (error2) << "\n";
+        return std::make_pair (std::hypot (re, im), std::sqrt (error2));
+    };
+    const auto full = faintTone (false);
+    check (std::abs (full.first - 1.0e-9) < 1.0e-11 && full.second < 1.0e-11, "full resolution carries a -180 dBFS tone intact");
+    check (faintTone (true).second > 1.0e-9, "the 24-bit setting limits the word");
+
+    word->setValueNotifyingHost (1.0f);
+    pump (100);
+    juce::MemoryBlock saved;
+    p->getStateInformation (saved);
+    word->setValueNotifyingHost (0.0f);
+    pump (100);
+    p->setStateInformation (saved.getData(), (int) saved.getSize());
+    pump (100);
+    check (word->getValue() > 0.5f, "the switch is saved with the session");
+    word->setValueNotifyingHost (argc > 3 ? 1.0f : 0.0f);
 
     std::unique_ptr<juce::AudioProcessorEditor> editor (p->createEditorIfNeeded());
     check (editor != nullptr, "editor opens");
